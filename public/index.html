@@ -1,0 +1,1282 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Boarding Pass Scanner</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    .topnav {
+      position: fixed;
+      top: 0; left: 0; right: 0;
+      height: 56px;
+      background: #13161f;
+      border-bottom: 1px solid #2d3448;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 24px;
+      z-index: 200;
+    }
+    .nav-brand {
+      font-size: 1rem;
+      font-weight: 700;
+      color: #fff;
+    }
+    .nav-links { display: flex; gap: 8px; }
+    .nav-link {
+      padding: 6px 14px;
+      border-radius: 8px;
+      font-size: 0.88rem;
+      font-weight: 600;
+      color: #94a3b8;
+      text-decoration: none;
+      transition: background 0.2s, color 0.2s;
+    }
+    .nav-link:hover { background: #1e2330; color: #e2e8f0; }
+    .nav-link.active { background: #1e2330; color: #6366f1; }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      background: #0f1117;
+      color: #e2e8f0;
+      min-height: 100vh;
+      padding: 96px 24px 40px;
+      position: relative;
+    }
+
+    header {
+      text-align: center;
+      margin-bottom: 40px;
+      max-width: 1200px;
+      margin-left: auto;
+      margin-right: auto;
+      width: 100%;
+    }
+
+    header h1 {
+      font-size: 2rem;
+      font-weight: 700;
+      letter-spacing: -0.5px;
+      color: #fff;
+    }
+
+    header p {
+      margin-top: 8px;
+      color: #94a3b8;
+      font-size: 0.95rem;
+    }
+
+    .layout {
+      display: grid;
+      grid-template-columns: 380px 1fr;
+      gap: 32px;
+      max-width: 1200px;
+      margin: 0 auto;
+      align-items: start;
+    }
+
+    .left-col {
+      position: sticky;
+      top: 24px;
+    }
+
+    .right-col {
+      display: flex;
+      flex-direction: column;
+      gap: 24px;
+      min-width: 0;
+    }
+
+    @media (max-width: 768px) {
+      .layout {
+        grid-template-columns: 1fr;
+      }
+      .left-col {
+        position: static;
+      }
+    }
+
+    .card {
+      background: #1e2330;
+      border: 1px solid #2d3448;
+      border-radius: 16px;
+      padding: 32px;
+      width: 100%;
+    }
+
+    /* Upload zone */
+    .upload-zone {
+      border: 2px dashed #3a4259;
+      border-radius: 12px;
+      padding: 40px 24px;
+      text-align: center;
+      cursor: pointer;
+      transition: border-color 0.2s, background 0.2s;
+      position: relative;
+    }
+
+    .upload-zone:hover, .upload-zone.dragover {
+      border-color: #6366f1;
+      background: #1a1e2e;
+    }
+
+    .upload-zone input[type="file"] {
+      position: absolute;
+      inset: 0;
+      opacity: 0;
+      cursor: pointer;
+      width: 100%;
+      height: 100%;
+    }
+
+    .upload-icon {
+      font-size: 2.5rem;
+      margin-bottom: 12px;
+    }
+
+    .upload-zone p {
+      color: #94a3b8;
+      font-size: 0.9rem;
+    }
+
+    .upload-zone p strong {
+      color: #6366f1;
+    }
+
+    /* Preview */
+    #preview-wrap {
+      display: none;
+      margin-top: 20px;
+      text-align: center;
+    }
+
+    #preview-wrap img {
+      max-width: 100%;
+      max-height: 220px;
+      border-radius: 8px;
+      border: 1px solid #2d3448;
+      object-fit: contain;
+    }
+
+    #preview-wrap button {
+      margin-top: 10px;
+      background: none;
+      border: none;
+      color: #f87171;
+      font-size: 0.85rem;
+      cursor: pointer;
+      text-decoration: underline;
+    }
+
+    /* Scan button */
+    #scan-btn {
+      display: block;
+      width: 100%;
+      margin-top: 24px;
+      padding: 14px;
+      background: #6366f1;
+      color: #fff;
+      font-size: 1rem;
+      font-weight: 600;
+      border: none;
+      border-radius: 10px;
+      cursor: pointer;
+      transition: background 0.2s, opacity 0.2s;
+    }
+
+    #scan-btn:hover:not(:disabled) { background: #4f46e5; }
+    #scan-btn:disabled { opacity: 0.5; cursor: not-allowed; }
+
+    /* Status */
+    #status {
+      margin-top: 16px;
+      font-size: 0.875rem;
+      text-align: center;
+      min-height: 20px;
+      color: #94a3b8;
+    }
+
+    #status.error { color: #f87171; }
+
+    /* Spinner */
+    .spinner {
+      display: inline-block;
+      width: 14px;
+      height: 14px;
+      border: 2px solid #4f46e5;
+      border-top-color: transparent;
+      border-radius: 50%;
+      animation: spin 0.7s linear infinite;
+      vertical-align: middle;
+      margin-right: 6px;
+    }
+
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    /* Invalid pass error */
+    #invalid-banner {
+      display: none;
+      width: 100%;
+      background: #2d1515;
+      border: 1px solid #7f1d1d;
+      border-radius: 16px;
+      padding: 28px 32px;
+      text-align: center;
+    }
+
+    #invalid-banner .icon { font-size: 2rem; margin-bottom: 10px; }
+
+    #invalid-banner h2 {
+      font-size: 1.3rem;
+      font-weight: 700;
+      color: #fca5a5;
+    }
+
+    #invalid-banner p {
+      margin-top: 8px;
+      color: #f87171;
+      font-size: 0.9rem;
+    }
+
+    /* Greeting banner */
+    #greeting {
+      display: none;
+      width: 100%;
+      background: linear-gradient(135deg, #312e81, #4f46e5);
+      border-radius: 16px;
+      padding: 28px 32px;
+      text-align: center;
+    }
+
+    #greeting .wave { font-size: 2rem; margin-bottom: 10px; }
+
+    #greeting h2 {
+      font-size: 1.5rem;
+      font-weight: 700;
+      color: #fff;
+      line-height: 1.4;
+    }
+
+    #greeting h2 span { color: #a5b4fc; }
+
+    /* Weather card */
+    #weather-card {
+      display: none;
+      margin-top: 16px;
+      background: rgba(255,255,255,0.07);
+      border-radius: 12px;
+      padding: 16px 20px;
+      display: none;
+      align-items: center;
+      gap: 16px;
+    }
+
+    #weather-card img { width: 52px; height: 52px; }
+
+    #weather-card .temp {
+      font-size: 2rem;
+      font-weight: 700;
+      color: #fff;
+      line-height: 1;
+    }
+
+    #weather-card .meta {
+      text-align: left;
+    }
+
+    #weather-card .condition {
+      font-size: 0.9rem;
+      color: #c7d2fe;
+      text-transform: capitalize;
+      margin-top: 2px;
+    }
+
+    #weather-card .details {
+      font-size: 0.78rem;
+      color: #a5b4fc;
+      margin-top: 4px;
+    }
+
+    /* Results */
+    #results {
+      width: 100%;
+      display: none;
+    }
+
+    #results h2 {
+      font-size: 1.1rem;
+      font-weight: 600;
+      color: #e2e8f0;
+      margin-bottom: 16px;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      background: #1e2330;
+      border: 1px solid #2d3448;
+      border-radius: 12px;
+      overflow: hidden;
+    }
+
+    thead tr {
+      background: #252b3b;
+    }
+
+    thead th {
+      padding: 12px 16px;
+      text-align: left;
+      font-size: 0.75rem;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: #6366f1;
+      font-weight: 600;
+    }
+
+    tbody tr {
+      border-top: 1px solid #2d3448;
+      transition: background 0.15s;
+    }
+
+    tbody tr:hover { background: #252b3b; }
+
+    tbody td {
+      padding: 12px 16px;
+      font-size: 0.9rem;
+      color: #e2e8f0;
+    }
+
+    tbody td:first-child {
+      color: #94a3b8;
+      font-size: 0.82rem;
+      width: 42%;
+    }
+
+    .badge {
+      display: inline-block;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 0.78rem;
+      font-weight: 600;
+      background: #1f2d1f;
+      color: #4ade80;
+      border: 1px solid #166534;
+    }
+
+    /* Destination input */
+    .field-group {
+      margin-top: 20px;
+    }
+
+    .field-group label {
+      display: block;
+      font-size: 0.78rem;
+      font-weight: 600;
+      color: #94a3b8;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      margin-bottom: 8px;
+    }
+
+    .field-group input {
+      width: 100%;
+      padding: 11px 14px;
+      background: #12151f;
+      border: 1px solid #2d3448;
+      border-radius: 8px;
+      color: #e2e8f0;
+      font-size: 0.95rem;
+      outline: none;
+      transition: border-color 0.2s;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+    }
+
+    .field-group input::placeholder { color: #4a5568; text-transform: none; letter-spacing: normal; }
+    .field-group input:focus { border-color: #6366f1; }
+
+.divider {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      margin: 20px 0 4px;
+      color: #3a4259;
+      font-size: 0.8rem;
+    }
+    .divider::before, .divider::after {
+      content: '';
+      flex: 1;
+      height: 1px;
+      background: #2d3448;
+    }
+    .divider span { color: #4a5568; }
+
+    /* Trails section */
+    #trails-section {
+      display: none;
+      width: 100%;
+    }
+
+    #trails-section h3 {
+      font-size: 0.95rem;
+      font-weight: 600;
+      color: #94a3b8;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      margin-bottom: 12px;
+    }
+
+    .trail-card {
+      background: #1e2330;
+      border: 1px solid #2d3448;
+      border-radius: 12px;
+      padding: 14px 16px;
+      margin-bottom: 10px;
+      display: flex;
+      gap: 14px;
+      align-items: flex-start;
+      text-decoration: none;
+      transition: border-color 0.2s, background 0.2s;
+    }
+
+    .trail-card:hover { border-color: #6366f1; background: #252b3b; }
+
+    .trail-card img {
+      width: 56px;
+      height: 56px;
+      border-radius: 8px;
+      object-fit: cover;
+      flex-shrink: 0;
+      background: #252b3b;
+    }
+
+    .trail-info { flex: 1; min-width: 0; }
+
+    .trail-name {
+      font-size: 0.95rem;
+      font-weight: 600;
+      color: #e2e8f0;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .trail-location {
+      font-size: 0.78rem;
+      color: #64748b;
+      margin-top: 2px;
+    }
+
+    .trail-meta {
+      display: flex;
+      gap: 10px;
+      margin-top: 8px;
+      flex-wrap: wrap;
+    }
+
+    .trail-tag {
+      font-size: 0.72rem;
+      font-weight: 600;
+      padding: 2px 8px;
+      border-radius: 999px;
+      border: 1px solid;
+    }
+
+    .tag-easy   { color: #4ade80; border-color: #166534; background: #1f2d1f; }
+    .tag-mod    { color: #60a5fa; border-color: #1e3a5f; background: #1a2233; }
+    .tag-hard   { color: #f87171; border-color: #7f1d1d; background: #2d1515; }
+    .tag-info   { color: #94a3b8; border-color: #2d3448; background: transparent; }
+
+    .trail-stars { color: #fbbf24; font-size: 0.78rem; }
+
+    /* Attractions section */
+    #attractions-section {
+      display: none;
+      width: 100%;
+    }
+
+    #attractions-section h3 {
+      font-size: 0.95rem;
+      font-weight: 600;
+      color: #94a3b8;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      margin-bottom: 12px;
+    }
+
+    .attraction-card {
+      background: #1e2330;
+      border: 1px solid #2d3448;
+      border-radius: 12px;
+      padding: 14px 16px;
+      margin-bottom: 10px;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      text-decoration: none;
+      transition: border-color 0.2s, background 0.2s;
+    }
+    .attraction-card:hover { border-color: #6366f1; background: #252b3b; }
+
+    .attraction-info { flex: 1; min-width: 0; }
+
+    .attraction-name {
+      font-size: 0.95rem;
+      font-weight: 600;
+      color: #e2e8f0;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .attraction-address {
+      font-size: 0.78rem;
+      color: #64748b;
+      margin-top: 2px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .attraction-meta {
+      display: flex;
+      gap: 8px;
+      margin-top: 6px;
+      align-items: center;
+    }
+
+    /* Restaurants section */
+    #restaurants-section {
+      display: none;
+      width: 100%;
+    }
+
+    #restaurants-section h3 {
+      font-size: 0.95rem;
+      font-weight: 600;
+      color: #94a3b8;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      margin-bottom: 4px;
+    }
+
+
+    .fsq-credit {
+      font-size: 0.72rem;
+      color: #4a5568;
+      margin-bottom: 12px;
+    }
+    .fsq-credit a { color: #6366f1; text-decoration: none; }
+
+    .restaurant-card {
+      background: #1e2330;
+      border: 1px solid #2d3448;
+      border-radius: 12px;
+      padding: 14px 16px;
+      margin-bottom: 10px;
+      display: flex;
+      gap: 14px;
+      align-items: flex-start;
+      text-decoration: none;
+      transition: border-color 0.2s, background 0.2s;
+    }
+    .restaurant-card:hover { border-color: #6366f1; background: #252b3b; }
+
+    .restaurant-card img {
+      width: 56px;
+      height: 56px;
+      border-radius: 8px;
+      object-fit: cover;
+      flex-shrink: 0;
+      background: #252b3b;
+    }
+
+    .restaurant-card .placeholder-img {
+      width: 56px;
+      height: 56px;
+      border-radius: 8px;
+      background: #252b3b;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 1.6rem;
+      flex-shrink: 0;
+    }
+
+    .restaurant-info { flex: 1; min-width: 0; }
+
+    .restaurant-name {
+      font-size: 0.95rem;
+      font-weight: 600;
+      color: #e2e8f0;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .restaurant-address {
+      font-size: 0.78rem;
+      color: #64748b;
+      margin-top: 2px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .restaurant-meta {
+      display: flex;
+      gap: 8px;
+      margin-top: 8px;
+      flex-wrap: wrap;
+      align-items: center;
+    }
+
+    .r-tag {
+      font-size: 0.72rem;
+      font-weight: 600;
+      padding: 2px 8px;
+      border-radius: 999px;
+      border: 1px solid;
+    }
+    .tag-open   { color: #4ade80; border-color: #166534; background: #1f2d1f; }
+    .tag-closed { color: #f87171; border-color: #7f1d1d; background: #2d1515; }
+    .tag-price  { color: #fbbf24; border-color: #78350f; background: #2d1f0a; }
+    .tag-rating { color: #a78bfa; border-color: #4c1d95; background: #1e1433; }
+
+    /* Camera button */
+    #camera-btn {
+      display: block;
+      width: 100%;
+      margin-top: 12px;
+      padding: 12px;
+      background: #1e2d3d;
+      color: #a5b4fc;
+      font-size: 0.95rem;
+      font-weight: 600;
+      border: 1px solid #2d3448;
+      border-radius: 10px;
+      cursor: pointer;
+      transition: background 0.2s, border-color 0.2s;
+    }
+    #camera-btn:hover { background: #263449; border-color: #6366f1; }
+
+    /* Camera modal */
+    #camera-modal {
+      display: none;
+      position: fixed;
+      inset: 0;
+      background: rgba(0,0,0,0.85);
+      z-index: 1000;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 16px;
+      padding: 24px;
+    }
+    #camera-modal.open { display: flex; }
+
+    #camera-video {
+      width: 100%;
+      max-width: 480px;
+      border-radius: 12px;
+      background: #000;
+    }
+
+    .camera-controls {
+      display: flex;
+      gap: 12px;
+    }
+
+    #capture-btn {
+      padding: 12px 28px;
+      background: #6366f1;
+      color: #fff;
+      font-size: 1rem;
+      font-weight: 600;
+      border: none;
+      border-radius: 10px;
+      cursor: pointer;
+      transition: background 0.2s;
+    }
+    #capture-btn:hover { background: #4f46e5; }
+
+    #cancel-camera-btn {
+      padding: 12px 20px;
+      background: #2d3448;
+      color: #94a3b8;
+      font-size: 1rem;
+      font-weight: 600;
+      border: none;
+      border-radius: 10px;
+      cursor: pointer;
+      transition: background 0.2s;
+    }
+    #cancel-camera-btn:hover { background: #3a4259; }
+
+    #camera-error {
+      color: #f87171;
+      font-size: 0.9rem;
+      text-align: center;
+      display: none;
+    }
+
+    /* Raw JSON toggle */
+    #raw-toggle {
+      margin-top: 20px;
+      background: none;
+      border: none;
+      color: #6366f1;
+      font-size: 0.85rem;
+      cursor: pointer;
+      text-decoration: underline;
+      display: block;
+      width: 100%;
+      text-align: right;
+    }
+
+    #raw-json {
+      display: none;
+      margin-top: 12px;
+      background: #12151f;
+      border: 1px solid #2d3448;
+      border-radius: 10px;
+      padding: 16px;
+      font-size: 0.78rem;
+      font-family: 'SF Mono', 'Fira Code', monospace;
+      color: #94a3b8;
+      white-space: pre-wrap;
+      word-break: break-all;
+      max-height: 300px;
+      overflow-y: auto;
+    }
+  </style>
+</head>
+<body>
+  <script>
+    // Auth guard — redirect to login if no session
+    (function () {
+      try {
+        const user = JSON.parse(localStorage.getItem('dg_user'));
+        if (!user) { window.location.replace('/login.html'); }
+        else {
+          document.addEventListener('DOMContentLoaded', () => {
+            const el = document.getElementById('user-greeting');
+            if (el) el.textContent = 'Hello, ' + user.name;
+            const btn = document.getElementById('signout-btn');
+            if (btn) btn.style.display = 'inline-block';
+          });
+        }
+      } catch { window.location.replace('/login.html'); }
+    })();
+
+    function signOut() {
+      localStorage.removeItem('dg_user');
+      window.location.replace('/login.html');
+    }
+  </script>
+
+  <nav class="topnav">
+    <span class="nav-brand">🌍 Desi Nomad</span>
+    <div class="nav-links">
+      <a href="/" class="nav-link active">🎫 Boarding Pass</a>
+      <a href="/map.html" class="nav-link">🗺️ My Travels</a>
+    </div>
+    <div style="display:flex;align-items:center;gap:12px;">
+      <div id="user-greeting" style="font-size:0.85rem;color:#6366f1;font-weight:600;"></div>
+      <button id="signout-btn" onclick="signOut()" style="display:none;font-size:0.78rem;padding:4px 12px;background:none;border:1px solid #3a4259;border-radius:6px;color:#94a3b8;cursor:pointer;">Sign out</button>
+    </div>
+  </nav>
+
+  <header>
+    <h1>Boarding Pass Scanner</h1>
+    <p>Scan your Boarding Pass to find what's awaiting you</p>
+  </header>
+
+  <div class="layout">
+    <!-- Left column: scanner -->
+    <div class="left-col">
+      <div class="card">
+        <div class="upload-zone" id="drop-zone">
+          <input type="file" id="file-input" accept="image/*" />
+          <div class="upload-icon">🎫</div>
+          <p><strong>Click to upload</strong> or drag and drop</p>
+          <p style="margin-top:4px;">PNG, JPG, WEBP, GIF supported</p>
+        </div>
+
+        <div id="preview-wrap">
+          <img id="preview-img" src="" alt="Boarding pass preview" />
+          <br />
+          <button id="clear-btn">Remove image</button>
+        </div>
+
+        <div class="field-group">
+          <label for="dest-input">Destination Airport</label>
+          <input type="text" id="dest-input" maxlength="3" placeholder="e.g. ATL, JFK, LAX" />
+        </div>
+
+        <button id="camera-btn">📷 Take Photo of the Boarding Pass</button>
+
+        <div class="divider"><span>or</span></div>
+
+        <button id="scan-btn" disabled>Scan Now</button>
+        <div id="status"></div>
+      </div>
+    </div>
+
+    <!-- Right column: results -->
+    <div class="right-col">
+      <div id="invalid-banner">
+        <div class="icon">🚫</div>
+        <h2>Invalid Boarding Pass</h2>
+        <p>Could not detect origin or destination airport. Please upload a valid boarding pass.</p>
+      </div>
+
+      <div id="greeting">
+        <div class="wave"></div>
+        <h2 id="greeting-text"></h2>
+        <div id="weather-card">
+          <img id="weather-icon" src="" alt="weather" />
+          <div class="meta">
+            <div class="temp"><span id="weather-temp"></span>°F</div>
+            <div class="condition" id="weather-desc"></div>
+            <div class="details" id="weather-details"></div>
+          </div>
+        </div>
+      </div>
+
+      <div id="trails-section">
+        <h3>🥾 Nearby Hiking Trails</h3>
+        <div id="trails-list"></div>
+      </div>
+
+      <div id="attractions-section">
+        <h3>🏛️ Top Attractions Nearby</h3>
+        <div id="attractions-list"></div>
+      </div>
+
+      <div id="restaurants-section">
+        <h3>🍛 Indian Restaurants Nearby</h3>
+
+        <div id="restaurants-list"></div>
+      </div>
+
+      <div id="results">
+        <h2>Passenger Information</h2>
+        <table id="info-table">
+          <thead>
+            <tr>
+              <th>Field</th>
+              <th>Value</th>
+            </tr>
+          </thead>
+          <tbody id="table-body"></tbody>
+        </table>
+        <button id="raw-toggle">Show raw JSON</button>
+        <pre id="raw-json"></pre>
+      </div>
+    </div>
+  </div>
+
+<div id="camera-modal">
+    <video id="camera-video" autoplay playsinline muted></video>
+    <div id="camera-error">Camera access denied or not available.</div>
+    <div class="camera-controls">
+      <button id="capture-btn">Capture</button>
+      <button id="cancel-camera-btn">Cancel</button>
+    </div>
+  </div>
+
+  <script>
+    const fileInput = document.getElementById('file-input');
+    const dropZone = document.getElementById('drop-zone');
+    const previewWrap = document.getElementById('preview-wrap');
+    const previewImg = document.getElementById('preview-img');
+    const clearBtn = document.getElementById('clear-btn');
+    const scanBtn = document.getElementById('scan-btn');
+    const status = document.getElementById('status');
+    const destInput = document.getElementById('dest-input');
+    const invalidBanner = document.getElementById('invalid-banner');
+    const greeting = document.getElementById('greeting');
+    const greetingText = document.getElementById('greeting-text');
+    const results = document.getElementById('results');
+    const tableBody = document.getElementById('table-body');
+    const rawToggle = document.getElementById('raw-toggle');
+    const rawJson = document.getElementById('raw-json');
+
+    let selectedFile = null;
+
+
+    function setFile(file) {
+      if (!file || !file.type.startsWith('image/')) {
+        setStatus('Please select a valid image file.', true);
+        return;
+      }
+      selectedFile = file;
+      const reader = new FileReader();
+      reader.onload = e => {
+        previewImg.src = e.target.result;
+        previewWrap.style.display = 'block';
+      };
+      reader.readAsDataURL(file);
+      scanBtn.disabled = false;
+      clearStatus();
+      results.style.display = 'none';
+    }
+
+    fileInput.addEventListener('change', e => setFile(e.target.files[0]));
+
+    dropZone.addEventListener('dragover', e => { e.preventDefault(); dropZone.classList.add('dragover'); });
+    dropZone.addEventListener('dragleave', () => dropZone.classList.remove('dragover'));
+    dropZone.addEventListener('drop', e => {
+      e.preventDefault();
+      dropZone.classList.remove('dragover');
+      setFile(e.dataTransfer.files[0]);
+    });
+
+    clearBtn.addEventListener('click', () => {
+      selectedFile = null;
+      fileInput.value = '';
+      localStorage.removeItem('bp_session');
+      previewWrap.style.display = 'none';
+      previewImg.src = '';
+      scanBtn.disabled = true;
+      results.style.display = 'none';
+      greeting.style.display = 'none';
+      invalidBanner.style.display = 'none';
+      trailsSection.style.display = 'none';
+      attractionsSection.style.display = 'none';
+      restaurantsSection.style.display = 'none';
+      clearStatus();
+    });
+
+    function setStatus(msg, isError = false) {
+      status.innerHTML = msg;
+      status.className = isError ? 'error' : '';
+    }
+    function clearStatus() { status.innerHTML = ''; status.className = ''; }
+
+    // Label map for friendly display names
+    const LABELS = {
+      passenger_name: 'Passenger Name',
+      first_name: 'First Name',
+      last_name: 'Last Name',
+      pnr: 'PNR / Booking Ref',
+      record_locator: 'Record Locator',
+      flight_number: 'Flight Number',
+      airline: 'Airline',
+      airline_code: 'Airline Code',
+      origin: 'Origin Airport',
+      destination: 'Destination Airport',
+      from: 'From',
+      to: 'To',
+      departure_date: 'Departure Date',
+      julian_date: 'Julian Date',
+      seat: 'Seat',
+      seat_number: 'Seat Number',
+      cabin_class: 'Cabin Class',
+      class: 'Class',
+      sequence_number: 'Sequence Number',
+      frequent_flyer: 'Frequent Flyer',
+      ff_number: 'FF Number',
+      document_type: 'Document Type',
+      format_code: 'Format Code',
+      number_of_legs: 'Number of Legs',
+      status: 'Status',
+      check_in_sequence: 'Check-in Sequence',
+      qr_data: 'Raw QR Data',
+    };
+
+    function friendlyLabel(key) {
+      return LABELS[key] || key.replace(/_/g, ' ').replace(/\b\w/g, c => c.toUpperCase());
+    }
+
+    function flattenObj(obj, prefix = '') {
+      const rows = [];
+      for (const [k, v] of Object.entries(obj)) {
+        const key = prefix ? `${prefix}.${k}` : k;
+        if (v !== null && typeof v === 'object' && !Array.isArray(v)) {
+          rows.push(...flattenObj(v, key));
+        } else if (v !== null && v !== undefined && v !== '') {
+          rows.push([key, Array.isArray(v) ? v.join(', ') : String(v)]);
+        }
+      }
+      return rows;
+    }
+
+    function renderTable(data) {
+      tableBody.innerHTML = '';
+      const rows = flattenObj(data);
+      if (rows.length === 0) {
+        tableBody.innerHTML = '<tr><td colspan="2" style="text-align:center;color:#94a3b8;">No data returned</td></tr>';
+        return;
+      }
+      for (const [key, value] of rows) {
+        const tr = document.createElement('tr');
+        const isHighlight = ['passenger_name', 'flight_number', 'seat', 'seat_number', 'origin', 'destination', 'from', 'to'].includes(key);
+        tr.innerHTML = `
+          <td>${friendlyLabel(key)}</td>
+          <td>${isHighlight ? `<span class="badge">${escapeHtml(value)}</span>` : escapeHtml(value)}</td>
+        `;
+        tableBody.appendChild(tr);
+      }
+    }
+
+    function escapeHtml(str) {
+      return str.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+    }
+
+    scanBtn.addEventListener('click', async () => {
+      if (!selectedFile) return;
+
+      scanBtn.disabled = true;
+      setStatus('<span class="spinner"></span>Scanning boarding pass…');
+      results.style.display = 'none';
+      greeting.style.display = 'none';
+      invalidBanner.style.display = 'none';
+
+      const formData = new FormData();
+      formData.append('image', selectedFile);
+
+      try {
+        const res = await fetch('/api/boarding-pass/scan', {
+          method: 'POST',
+          body: formData,
+        });
+
+        const data = await res.json();
+
+        if (!res.ok) {
+          throw new Error(data.error || `Server error ${res.status}`);
+        }
+
+        clearStatus();
+
+        // Greeting — prefer scanned destination, fall back to manual input
+        const name = data.passenger_name || data.first_name || 'Traveller';
+        const dest = data.destination || destInput.value.trim().toUpperCase() || '';
+        await showGreeting(name, dest);
+
+        // Table — skip raw/internal fields
+        const SKIP = new Set(['raw_text', 'pages']);
+        const tableData = Object.fromEntries(Object.entries(data).filter(([k]) => !SKIP.has(k)));
+        renderTable(tableData);
+        rawJson.textContent = JSON.stringify(data, null, 2);
+        rawToggle.textContent = 'Show raw JSON';
+        rawJson.style.display = 'none';
+        results.style.display = 'block';
+        // Save scan session for cross-navigation persistence
+        localStorage.setItem('bp_session', JSON.stringify({ name, dest, tableData, rawText: JSON.stringify(data, null, 2) }));
+      } catch (err) {
+        if (err.message.toLowerCase().includes('invalid boarding pass')) {
+          invalidBanner.style.display = 'block';
+        } else {
+          setStatus(err.message, true);
+        }
+      } finally {
+        scanBtn.disabled = false;
+      }
+    });
+
+    const trailsSection = document.getElementById('trails-section');
+    const trailsList = document.getElementById('trails-list');
+    const attractionsSection = document.getElementById('attractions-section');
+    const attractionsList = document.getElementById('attractions-list');
+    const restaurantsSection = document.getElementById('restaurants-section');
+    const restaurantsList = document.getElementById('restaurants-list');
+    const weatherCard = document.getElementById('weather-card');
+    const weatherIcon = document.getElementById('weather-icon');
+    const weatherTemp = document.getElementById('weather-temp');
+    const weatherDesc = document.getElementById('weather-desc');
+    const weatherDetails = document.getElementById('weather-details');
+
+    function difficultyTag(d) {
+      if (!d) return '';
+      const cls = d.toLowerCase().includes('easy') ? 'tag-easy'
+                : d.toLowerCase().includes('hard') || d.toLowerCase().includes('very') ? 'tag-hard'
+                : 'tag-mod';
+      return `<span class="trail-tag ${cls}">${escapeHtml(d)}</span>`;
+    }
+
+    function starsHtml(n) {
+      const filled = Math.round(n);
+      return '★'.repeat(filled) + '☆'.repeat(5 - filled);
+    }
+
+    async function showGreeting(name, dest) {
+      const label = name ? `Hello, <span>${escapeHtml(name)}</span>! Enjoy your time in` : 'Enjoy your time in';
+      greetingText.innerHTML = `${label} <span>${escapeHtml(dest)}</span>`;
+      greeting.style.display = 'block';
+      weatherCard.style.display = 'none';
+      trailsSection.style.display = 'none';
+      trailsList.innerHTML = '';
+      attractionsSection.style.display = 'none';
+      attractionsList.innerHTML = '';
+      restaurantsSection.style.display = 'none';
+      restaurantsList.innerHTML = '';
+
+      // Weather, trails & restaurants — each renders independently as it resolves
+      fetch(`/api/weather/${encodeURIComponent(dest)}`).then(r => r.json()).then(w => {
+        if (!w.temp_f) return;
+        // Replace airport code with city name in greeting
+        greetingText.innerHTML = `${label} <span>${escapeHtml(w.city)}</span>`;
+        weatherIcon.src = `https://openweathermap.org/img/wn/${w.icon}@2x.png`;
+        weatherTemp.textContent = w.temp_f;
+        weatherDesc.textContent = w.description;
+        weatherDetails.textContent = `Feels like ${w.feels_like_f}°F · ${w.humidity}% humidity · Wind ${w.wind_mph} mph`;
+        weatherCard.style.display = 'flex';
+      }).catch(() => {});
+
+      fetch(`/api/trails/${encodeURIComponent(dest)}`).then(r => r.json()).then(data => {
+        if (!data.trails?.length) return;
+        data.trails.slice(0, 3).forEach(t => {
+          const card = document.createElement('a');
+          card.href = t.url || '#';
+          card.target = '_blank';
+          card.rel = 'noopener';
+          card.className = 'trail-card';
+          const meta = [
+            t.difficulty ? difficultyTag(t.difficulty) : '',
+            t.distance_km ? `<span class="trail-tag tag-info">${t.distance_km} km</span>` : '',
+            t.surface ? `<span class="trail-tag tag-info">${escapeHtml(t.surface)}</span>` : '',
+          ].filter(Boolean).join('');
+          card.innerHTML = `
+            <div class="trail-info">
+              <div class="trail-name">${escapeHtml(t.name)}${t.ref ? ` <span style="color:#64748b;font-weight:400;">(${escapeHtml(t.ref)})</span>` : ''}</div>
+              ${t.network ? `<div class="trail-location">${escapeHtml(t.network)}</div>` : ''}
+              ${meta ? `<div class="trail-meta">${meta}</div>` : ''}
+            </div>
+            <span style="color:#4a5568;font-size:1.1rem;align-self:center;">›</span>`;
+          trailsList.appendChild(card);
+        });
+        trailsSection.style.display = 'block';
+      }).catch(() => {});
+
+      fetch(`/api/attractions/${encodeURIComponent(dest)}`).then(r => r.json()).then(data => {
+        if (!data.attractions?.length) return;
+        data.attractions.forEach(a => {
+          const card = document.createElement('a');
+          card.href = a.maps_url;
+          card.target = '_blank';
+          card.rel = 'noopener';
+          card.className = 'attraction-card';
+          const ratingTag = a.rating ? `<span class="r-tag tag-rating">★ ${escapeHtml(a.rating)}</span>` : '';
+          const countTag  = a.total_ratings ? `<span class="r-tag tag-info">${a.total_ratings.toLocaleString()} reviews</span>` : '';
+          card.innerHTML = `
+            <div class="attraction-info">
+              <div class="attraction-name">${escapeHtml(a.name)}</div>
+              ${a.address ? `<div class="attraction-address">${escapeHtml(a.address)}</div>` : ''}
+              <div class="attraction-meta">${ratingTag}${countTag}</div>
+            </div>
+            <span style="color:#4a5568;font-size:1.1rem;">›</span>`;
+          attractionsList.appendChild(card);
+        });
+        attractionsSection.style.display = 'block';
+      }).catch(() => {});
+
+      fetch(`/api/restaurants/${encodeURIComponent(dest)}`).then(r => r.json()).then(data => {
+        if (!data.restaurants?.length) return;
+        renderRestaurantCards(data.restaurants, restaurantsList);
+        restaurantsSection.style.display = 'block';
+      }).catch(() => {});
+    }
+
+    destInput.addEventListener('input', () => {
+      const dest = destInput.value.trim().toUpperCase();
+      if (dest.length === 3) {
+        clearStatus();
+        invalidBanner.style.display = 'none';
+        results.style.display = 'none';
+        showGreeting(null, dest);
+      }
+    });
+
+    function renderRestaurantCards(list, container) {
+      container.innerHTML = '';
+      list.forEach(r => {
+        const card = document.createElement(r.maps_url ? 'a' : 'div');
+        if (r.maps_url) { card.href = r.maps_url; card.target = '_blank'; card.rel = 'noopener'; }
+        card.className = 'restaurant-card';
+
+        const openTag = r.open_now === true  ? `<span class="r-tag tag-open">Open now</span>`
+                      : r.open_now === false ? `<span class="r-tag tag-closed">Closed</span>` : '';
+        const priceTag  = r.price  ? `<span class="r-tag tag-price">${escapeHtml(r.price)}</span>` : '';
+        const ratingTag = r.rating ? `<span class="r-tag tag-rating">★ ${escapeHtml(r.rating)}</span>` : '';
+        card.innerHTML = `
+
+          <div class="restaurant-info">
+            <div class="restaurant-name">${escapeHtml(r.name)}</div>
+            ${r.address ? `<div class="restaurant-address">${escapeHtml(r.address)}</div>` : ''}
+            <div class="restaurant-meta">${ratingTag}${priceTag}${openTag}</div>
+          </div>
+          <span style="color:#4a5568;font-size:1.1rem;align-self:center;">›</span>`;
+        container.appendChild(card);
+      });
+    }
+
+    // Camera
+    const cameraBtn = document.getElementById('camera-btn');
+    const cameraModal = document.getElementById('camera-modal');
+    const cameraVideo = document.getElementById('camera-video');
+    const cameraError = document.getElementById('camera-error');
+    const captureBtn = document.getElementById('capture-btn');
+    const cancelCameraBtn = document.getElementById('cancel-camera-btn');
+    let cameraStream = null;
+
+    cameraBtn.addEventListener('click', async () => {
+      cameraError.style.display = 'none';
+      cameraModal.classList.add('open');
+      try {
+        cameraStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' }, audio: false });
+        cameraVideo.srcObject = cameraStream;
+      } catch (err) {
+        cameraError.style.display = 'block';
+        cameraError.textContent = `Camera unavailable: ${err.message}`;
+      }
+    });
+
+    function stopCamera() {
+      if (cameraStream) { cameraStream.getTracks().forEach(t => t.stop()); cameraStream = null; }
+      cameraVideo.srcObject = null;
+      cameraModal.classList.remove('open');
+    }
+
+    cancelCameraBtn.addEventListener('click', stopCamera);
+
+    captureBtn.addEventListener('click', () => {
+      const canvas = document.createElement('canvas');
+      canvas.width = cameraVideo.videoWidth;
+      canvas.height = cameraVideo.videoHeight;
+      canvas.getContext('2d').drawImage(cameraVideo, 0, 0);
+      canvas.toBlob(blob => {
+        const file = new File([blob], 'camera-capture.jpg', { type: 'image/jpeg' });
+        stopCamera();
+        setFile(file);
+      }, 'image/jpeg', 0.92);
+    });
+
+    rawToggle.addEventListener('click', () => {
+      const visible = rawJson.style.display === 'block';
+      rawJson.style.display = visible ? 'none' : 'block';
+      rawToggle.textContent = visible ? 'Show raw JSON' : 'Hide raw JSON';
+    });
+
+    // ── Restore session on page load ─────────────────────────────────────────
+    (function restoreSession() {
+      try {
+        const s = JSON.parse(localStorage.getItem('bp_session'));
+        if (!s) return;
+        // Render passenger table immediately
+        renderTable(s.tableData);
+        rawJson.textContent = s.rawText;
+        rawToggle.textContent = 'Show raw JSON';
+        rawJson.style.display = 'none';
+        results.style.display = 'block';
+        // Re-fetch weather / trails / restaurants in background
+        showGreeting(s.name, s.dest);
+      } catch(e) {}
+    })();
+  </script>
+</body>
+</html>
